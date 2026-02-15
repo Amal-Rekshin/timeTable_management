@@ -1,15 +1,42 @@
 import React, { useState } from 'react';
+import { updateData } from '../utils/firebaseUtils';
 
-const StaffMapping = ({ staff = [], subjects, setMappings }) => {
+const StaffMapping = ({ staff = [], subjects, setStaff }) => {
     const [selectedStaffId, setSelectedStaffId] = useState(staff[0]?.id || "");
     const [showSuccess, setShowSuccess] = useState(false);
 
-    const selectedStaff = staff.find(s => s.id === parseInt(selectedStaffId));
-    const allSubjects = subjects ? Object.values(subjects).flat() : [];
+    const selectedStaff = staff.find(s => s.id.toString() === selectedStaffId.toString());
+    // Flatten multi-dept subjects: { [dept]: { [year]: [subs] } }
+    const allSubjects = subjects ? Object.values(subjects).flatMap(deptData => Object.values(deptData).flat()) : [];
 
-    const handleUpdate = () => {
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
+    // Local state for editing constraints
+    const [maxWorkload, setMaxWorkload] = useState(selectedStaff?.maxHours || 18);
+    const [handleLabs, setHandleLabs] = useState(selectedStaff?.handleLabs ?? true);
+
+    // Sync local state when selected staff changes
+    React.useEffect(() => {
+        if (selectedStaff) {
+            setMaxWorkload(selectedStaff.maxHours || 18);
+            setHandleLabs(selectedStaff.handleLabs ?? true);
+        }
+    }, [selectedStaffId, staff]);
+
+    const handleUpdate = async () => {
+        if (!selectedStaff) return;
+
+        const updatedMember = {
+            ...selectedStaff,
+            maxHours: parseInt(maxWorkload),
+            handleLabs: handleLabs
+        };
+
+        const success = await updateData("staff", selectedStaff.id, updatedMember);
+
+        if (success) {
+            setStaff(staff.map(s => s.id.toString() === selectedStaff.id.toString() ? updatedMember : s));
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        }
     };
 
     return (
@@ -55,15 +82,26 @@ const StaffMapping = ({ staff = [], subjects, setMappings }) => {
                             <div className="p-5 bg-gray-50 rounded-2xl border border-transparent hover:border-blue-200 transition-all group">
                                 <div className="flex justify-between items-center mb-2">
                                     <span className="font-bold text-gray-700">Max Workload</span>
-                                    <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-black">18 hrs/wk</span>
+                                    <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-black">{maxWorkload} hrs/wk</span>
                                 </div>
-                                <input type="range" className="w-full accent-blue-600" defaultValue={18} max={30} />
+                                <input
+                                    type="range"
+                                    className="w-full accent-blue-600"
+                                    value={maxWorkload}
+                                    onChange={(e) => setMaxWorkload(e.target.value)}
+                                    max={30}
+                                />
                             </div>
 
                             <div className="p-5 bg-gray-50 rounded-2xl border border-transparent hover:border-blue-200 transition-all flex items-center justify-between">
                                 <span className="font-bold text-gray-700">Handle Lab Sessions</span>
                                 <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" className="sr-only peer" defaultChecked />
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={handleLabs}
+                                        onChange={(e) => setHandleLabs(e.target.checked)}
+                                    />
                                     <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
                                 </label>
                             </div>

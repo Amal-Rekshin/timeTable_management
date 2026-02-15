@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { addData, deleteData } from '../utils/firebaseUtils';
+import { useSnackbar } from 'notistack';
 
 const DepartmentManager = ({ departments, setDepartments }) => {
+    const { enqueueSnackbar } = useSnackbar();
     const [newDept, setNewDept] = useState({
         name: "",
         semesters: 8,
@@ -10,27 +13,40 @@ const DepartmentManager = ({ departments, setDepartments }) => {
 
     const [isAdding, setIsAdding] = useState(false);
 
-    const handleAdd = () => {
+    const handleAdd = async () => {
         if (!newDept.name.trim()) return;
-        setDepartments([...departments, { ...newDept, id: Date.now() }]);
+        const deptData = { ...newDept, id: Date.now().toString() };
+        const savedDept = await addData("departments", deptData);
+
+        if (savedDept) {
+            setDepartments(prev => [...prev, savedDept]);
+            enqueueSnackbar(`${savedDept.name} department added.`, { variant: "success" });
+        } else {
+            setDepartments(prev => [...prev, deptData]);
+        }
+
         setNewDept({ name: "", semesters: 8, sections: 2, students: 60 });
         setIsAdding(false);
     };
 
-    const handleRemove = (id) => {
-        setDepartments(departments.filter(d => d.id !== id));
+    const handleRemove = async (id) => {
+        if (!window.confirm("Delete this department?")) return;
+        const success = await deleteData("departments", id);
+        if (success) {
+            setDepartments(prev => prev.filter(d => d.id.toString() !== id.toString()));
+        }
     };
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-6 rounded-2xl md:rounded-3xl shadow-sm border border-gray-100 gap-4">
                 <div>
-                    <h2 className="text-3xl font-bold text-gray-800 tracking-tight">🏢 Department Management</h2>
-                    <p className="text-gray-500">Configure and manage college departments and their structure.</p>
+                    <h2 className="text-2xl md:text-3xl font-bold text-gray-800 tracking-tight">🏢 Department Management</h2>
+                    <p className="text-sm text-gray-500">Configure and manage college departments and their structure.</p>
                 </div>
                 <button
                     onClick={() => setIsAdding(!isAdding)}
-                    className={`px-6 py-3 rounded-xl font-bold transition-all shadow-lg ${isAdding ? 'bg-gray-100 text-gray-600' : 'bg-blue-600 text-white shadow-blue-200 hover:bg-blue-700'
+                    className={`w-full sm:w-auto px-6 py-3 rounded-xl font-bold transition-all shadow-lg ${isAdding ? 'bg-gray-100 text-gray-600' : 'bg-blue-600 text-white shadow-blue-200 hover:bg-blue-700'
                         }`}
                 >
                     {isAdding ? 'Cancel' : '+ Add Department'}
@@ -38,42 +54,42 @@ const DepartmentManager = ({ departments, setDepartments }) => {
             </div>
 
             {isAdding && (
-                <div className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 animate-in zoom-in-95 duration-300">
+                <div className="bg-white p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-xl border border-blue-100 animate-in zoom-in-95 duration-300">
                     <h3 className="text-xl font-bold mb-6 text-gray-800">New Department Details</h3>
-                    <div className="grid md:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                         <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Dept Name</label>
+                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Dept Name</label>
                             <input
                                 type="text"
                                 placeholder="e.g. CSE"
-                                className="w-full bg-gray-50 border-0 p-4 rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700"
+                                className="w-full bg-gray-50 border-0 p-4 rounded-xl md:rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 text-sm md:text-base"
                                 value={newDept.name}
                                 onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Semesters</label>
+                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Semesters</label>
                             <input
                                 type="number"
-                                className="w-full bg-gray-50 border-0 p-4 rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700"
+                                className="w-full bg-gray-50 border-0 p-4 rounded-xl md:rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 text-sm md:text-base"
                                 value={newDept.semesters}
                                 onChange={(e) => setNewDept({ ...newDept, semesters: parseInt(e.target.value) })}
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Sections</label>
+                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Sections</label>
                             <input
                                 type="number"
-                                className="w-full bg-gray-50 border-0 p-4 rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700"
+                                className="w-full bg-gray-50 border-0 p-4 rounded-xl md:rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 text-sm md:text-base"
                                 value={newDept.sections}
                                 onChange={(e) => setNewDept({ ...newDept, sections: parseInt(e.target.value) })}
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Avg. Students</label>
+                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Avg. Students</label>
                             <input
                                 type="number"
-                                className="w-full bg-gray-50 border-0 p-4 rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700"
+                                className="w-full bg-gray-50 border-0 p-4 rounded-xl md:rounded-2xl focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 text-sm md:text-base"
                                 value={newDept.students}
                                 onChange={(e) => setNewDept({ ...newDept, students: parseInt(e.target.value) })}
                             />
@@ -82,7 +98,7 @@ const DepartmentManager = ({ departments, setDepartments }) => {
                     <div className="mt-8 flex justify-end">
                         <button
                             onClick={handleAdd}
-                            className="bg-blue-600 text-white px-10 py-4 rounded-2xl font-bold shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all"
+                            className="w-full sm:w-auto bg-blue-600 text-white px-10 py-4 rounded-xl md:rounded-2xl font-bold shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all"
                         >
                             Confirm & Save
                         </button>
@@ -90,7 +106,7 @@ const DepartmentManager = ({ departments, setDepartments }) => {
                 </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {departments.map((dept) => (
                     <div key={dept.id} className="bg-white p-6 rounded-3xl shadow-md border border-gray-50 group hover:shadow-xl transition-all relative overflow-hidden">
                         <div className="flex justify-between items-start mb-4 relative z-10">

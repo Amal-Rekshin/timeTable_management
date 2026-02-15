@@ -1,71 +1,123 @@
 // src/components/SubjectsForm.jsx
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSnackbar } from "notistack";
 
-export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
-  const [subjects, setSubjects] = useState({
-    year1: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
-    year2: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
-    year3: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
-    year4: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
-  });
+export default function SubjectsForm({ onSave, staff = [], departments = [], subjectsList = [] }) {
+  const { enqueueSnackbar } = useSnackbar();
+  // Structure: { [deptName]: { year1: [], year2: [], year3: [], year4: [] } }
+  const [allSubjects, setAllSubjects] = useState({});
+  const [activeDept, setActiveDept] = useState(departments[0]?.name || "CSE");
 
-  // Calculate real-time workload per staff
-  const staffWorkload = useMemo(() => {
-    const counts = {};
-    Object.values(subjects).flat().forEach(sub => {
-      if (sub.teacher) {
-        counts[sub.teacher] = (counts[sub.teacher] || 0) + (sub.hours || 0);
+  // Filter subjectsList for the current department if department is set on subjects
+  const filteredSubjects = useMemo(() => {
+    return subjectsList.filter(s => !s.dept || s.dept === activeDept);
+  }, [subjectsList, activeDept]);
+
+  // Initialize empty structure for all departments if not present
+  useEffect(() => {
+    const updated = { ...allSubjects };
+    let changed = false;
+    departments.forEach(dept => {
+      if (!updated[dept.name]) {
+        updated[dept.name] = {
+          year1: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+          year2: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+          year3: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+          year4: [{ subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+        };
+        changed = true;
       }
     });
+    if (changed) setAllSubjects(updated);
+  }, [departments]);
+
+  const currentDeptSubjects = allSubjects[activeDept] || {
+    year1: [], year2: [], year3: [], year4: []
+  };
+
+  // Calculate global-style workload per staff (across ALL departments)
+  const staffWorkload = useMemo(() => {
+    const counts = {};
+    Object.values(allSubjects).forEach(deptData => {
+      Object.values(deptData).flat().forEach(sub => {
+        if (sub.teacher) {
+          counts[sub.teacher] = (counts[sub.teacher] || 0) + (sub.hours || 0);
+        }
+      });
+    });
     return counts;
-  }, [subjects]);
+  }, [allSubjects]);
 
   const addRow = (year) => {
-    setSubjects({
-      ...subjects,
-      [year]: [...subjects[year], { subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
-    });
+    const updatedDept = {
+      ...currentDeptSubjects,
+      [year]: [...currentDeptSubjects[year], { subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+    };
+    setAllSubjects({ ...allSubjects, [activeDept]: updatedDept });
   };
 
   const updateRow = (year, index, field, value) => {
-    const updated = [...subjects[year]];
+    const updatedRows = [...currentDeptSubjects[year]];
 
-    if (field === "teacher") {
+    // Auto-fill logic for subjects
+    if (field === "subject") {
+      const selectedSub = subjectsList.find(s => s.name === value || s.code === value);
+      if (selectedSub) {
+        updatedRows[index]["subject"] = selectedSub.name;
+        updatedRows[index]["code"] = selectedSub.code;
+        updatedRows[index]["type"] = selectedSub.type || "Theory";
+      } else {
+        updatedRows[index][field] = value;
+      }
+    } else if (field === "teacher") {
       const selectedStaff = staff.find(s => s.name === value);
       if (selectedStaff) {
-        updated[index]["teacherCode"] = selectedStaff.code;
-        updated[index]["dept"] = selectedStaff.dept;
+        updatedRows[index]["teacherCode"] = selectedStaff.code;
+        updatedRows[index]["dept"] = selectedStaff.dept;
       } else {
-        updated[index]["teacherCode"] = "";
-        updated[index]["dept"] = "";
+        updatedRows[index]["teacherCode"] = "";
+        updatedRows[index]["dept"] = "";
       }
+      updatedRows[index][field] = value;
+    } else {
+      updatedRows[index][field] = value;
     }
 
-    updated[index][field] = value;
-    setSubjects({ ...subjects, [year]: updated });
+    const updatedDept = { ...currentDeptSubjects, [year]: updatedRows };
+    setAllSubjects({ ...allSubjects, [activeDept]: updatedDept });
   };
 
   const removeRow = (year, index) => {
-    const updated = subjects[year].filter((_, i) => i !== index);
-    setSubjects({ ...subjects, [year]: updated });
+    const updatedRows = currentDeptSubjects[year].filter((_, i) => i !== index);
+    const updatedDept = { ...currentDeptSubjects, [year]: updatedRows };
+    setAllSubjects({ ...allSubjects, [activeDept]: updatedDept });
   };
 
   const submit = () => {
-    const cleaned = {};
-    Object.keys(subjects).forEach((yearKey) => {
-      const validRows = subjects[yearKey].filter(
-        (row) => row.subject.trim() !== "" && row.teacher.trim() !== ""
-      );
-      cleaned[yearKey] = validRows.length > 0 ? validRows : [
-        { subject: "Sample Subject", code: "S01", type: "Theory", hours: 4, teacher: "Sample Teacher", teacherCode: "TC", dept: "GEN" }
-      ];
+    const cleanedGlobal = {};
+    Object.keys(allSubjects).forEach(deptName => {
+      const cleanedDept = {};
+      Object.keys(allSubjects[deptName]).forEach((yearKey) => {
+        const validRows = allSubjects[deptName][yearKey].filter(
+          (row) => row.subject.trim() !== "" && row.teacher.trim() !== ""
+        );
+        // Only add if there's actual data
+        if (validRows.length > 0) cleanedDept[yearKey] = validRows;
+      });
+      if (Object.keys(cleanedDept).length > 0) cleanedGlobal[deptName] = cleanedDept;
     });
-    onSave(cleaned);
+
+    if (Object.keys(cleanedGlobal).length === 0) {
+      enqueueSnackbar("Please enter subject details for at least one department.", { variant: "warning" });
+      return;
+    }
+    onSave(cleanedGlobal);
   };
 
   const renderYear = (label, key) => {
-    const totalHours = subjects[key].reduce((acc, s) => acc + (parseInt(s.hours) || 0), 0);
+    const rows = currentDeptSubjects[key] || [];
+    const totalHours = rows.reduce((acc, s) => acc + (parseInt(s.hours) || 0), 0);
     return (
       <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
         <div className="flex justify-between items-center mb-4">
@@ -87,27 +139,28 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
         </div>
 
         <div className="space-y-2">
-          {subjects[key].map((row, index) => {
+          {rows.map((row, index) => {
             const currentStaff = staff.find(s => s.name === row.teacher);
             const totalAssigned = staffWorkload[row.teacher] || 0;
             const isOverloaded = currentStaff && totalAssigned > currentStaff.maxHours;
 
             return (
-              <div key={index} className={`grid grid-cols-12 gap-2 p-3 rounded-2xl group transition-all items-center border ${isOverloaded
-                  ? "bg-rose-50 border-rose-200 shadow-rose-50"
-                  : "bg-gray-50 border-transparent hover:bg-white hover:shadow-md hover:border-blue-100"
+              <div key={index} className={`grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-2 p-4 md:p-3 rounded-2xl group transition-all items-center border ${isOverloaded
+                ? "bg-rose-50 border-rose-200 shadow-rose-50"
+                : "bg-gray-50 border-transparent hover:bg-white hover:shadow-md hover:border-blue-100"
                 }`}>
-                {/* Subject Info */}
-                <div className="col-span-2">
+                <div className="col-span-1 md:col-span-2">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Subject</label>
                   <input
                     value={row.subject}
                     onChange={(e) => updateRow(key, index, "subject", e.target.value)}
+                    list="subjects-list"
                     className="w-full bg-white border-0 p-2 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 shadow-sm"
                     placeholder="Subject Name"
                   />
                 </div>
-
-                <div className="col-span-1">
+                <div className="col-span-1 md:col-span-1">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Code</label>
                   <input
                     value={row.code}
                     onChange={(e) => updateRow(key, index, "code", e.target.value)}
@@ -115,8 +168,8 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
                     placeholder="Code"
                   />
                 </div>
-
-                <div className="col-span-2">
+                <div className="col-span-1 md:col-span-2">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Type</label>
                   <select
                     value={row.type}
                     onChange={(e) => updateRow(key, index, "type", e.target.value)}
@@ -125,10 +178,11 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
                     <option value="Theory">Theory</option>
                     <option value="Lab">Lab</option>
                     <option value="Elective">Elective</option>
+                    <option value="Theory and Lab">Theory and Lab</option>
                   </select>
                 </div>
-
-                <div className="col-span-1">
+                <div className="col-span-1 md:col-span-1">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Credits</label>
                   <input
                     type="number"
                     value={row.hours}
@@ -136,13 +190,12 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
                     className="w-full bg-white border-0 p-2 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 transition-all font-bold text-center text-gray-700 shadow-sm"
                   />
                 </div>
-
-                {/* Teacher Info */}
-                <div className="col-span-3">
+                <div className="col-span-1 md:col-span-3">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Assigned Faculty</label>
                   <select
                     value={row.teacher}
                     onChange={(e) => updateRow(key, index, "teacher", e.target.value)}
-                    className={`w-full bg-white border-0 p-2 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 shadow-sm appearance-none ${isOverloaded ? "text-rose-600 ring-1 ring-rose-200" : ""
+                    className={`w-full bg-white border-0 p-2 text-sm rounded-lg focus:ring-2 focus:ring-blue-500 transition-all font-bold text-gray-700 shadow-sm ${isOverloaded ? "text-rose-600 ring-1 ring-rose-200" : ""
                       }`}
                   >
                     <option value="">Assign Staff...</option>
@@ -151,26 +204,26 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
                     ))}
                   </select>
                 </div>
-
-                <div className="col-span-2">
-                  <div className={`px-3 py-1.5 rounded-lg border-0 text-[9px] font-black uppercase flex flex-col justify-center h-[36px] items-center ${isOverloaded ? "bg-rose-600 text-white animate-pulse" : "bg-white text-blue-600"
+                <div className="col-span-1 md:col-span-2">
+                  <label className="text-[9px] font-black text-gray-400 uppercase md:hidden mb-1 block">Status</label>
+                  <div className={`px-3 py-1.5 rounded-lg border-0 text-[10px] font-black uppercase flex flex-col justify-center h-[36px] items-center ${isOverloaded ? "bg-rose-600 text-white animate-pulse" : "bg-white text-blue-600 border border-blue-50 shadow-sm"
                     }`}>
                     {isOverloaded ? (
                       <span>Overload: {totalAssigned}h</span>
                     ) : (
                       <>
-                        <div className="truncate">{row.dept || "DEPT"}</div>
-                        <div className="text-gray-400">{row.teacherCode || "CODE"}</div>
+                        <div className="truncate w-full text-center">{row.dept || "DEPT"}</div>
+                        <div className="text-gray-400 text-[8px]">{row.teacherCode || "CODE"}</div>
                       </>
                     )}
                   </div>
                 </div>
-
-                <div className="col-span-1 flex justify-end">
+                <div className="col-span-1 md:col-span-1 flex justify-end">
                   <button
                     onClick={() => removeRow(key, index)}
-                    className="w-8 h-8 flex items-center justify-center bg-gray-100 text-gray-300 hover:bg-red-50 hover:text-red-500 rounded-lg transition-all"
+                    className="w-full md:w-8 h-10 md:h-8 flex items-center justify-center bg-gray-100 text-gray-300 hover:bg-red-50 hover:text-red-500 rounded-lg transition-all"
                   >
+                    <span className="md:hidden text-xs font-bold mr-2">Remove Line</span>
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                   </button>
                 </div>
@@ -183,37 +236,64 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-8 pb-20">
-      <div className="flex-1 space-y-8">
-        <div className="flex justify-between items-end border-b pb-6">
-          <div>
-            <h1 className="text-4xl font-black text-gray-900 tracking-tighter">📅 Timetable Data Entry</h1>
-            <p className="text-gray-500 font-medium tracking-tight">Gathering subject syllabus and staff allocation across departments.</p>
-          </div>
+    <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-8 pb-20 px-4 md:px-6">
+      {/* Department Navigation Sidebar */}
+      <aside className="w-full lg:w-48 lg:sticky lg:top-8 h-fit space-y-2 order-1">
+        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">Select Department</p>
+        <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-4 lg:pb-0 scrollbar-hide">
+          {departments.map(dept => (
+            <button
+              key={dept.id}
+              onClick={() => setActiveDept(dept.name)}
+              className={`whitespace-nowrap lg:whitespace-normal text-left px-5 py-4 rounded-2xl font-black transition-all ${activeDept === dept.name
+                ? 'bg-blue-600 text-white shadow-lg shadow-blue-200 scale-105'
+                : 'bg-white text-gray-500 hover:bg-gray-50 shadow-sm border border-gray-100'
+                }`}
+            >
+              {dept.name}
+            </button>
+          ))}
+        </div>
+        <div className="pt-4 lg:pt-8">
           <button
             onClick={submit}
-            className="px-10 py-4 bg-blue-600 text-white rounded-2xl font-bold text-lg shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all transform hover:scale-105"
+            className="w-full px-6 py-6 bg-green-600 text-white rounded-[2rem] font-black text-xl shadow-2xl shadow-green-200 hover:bg-green-700 transition-all transform hover:scale-105 flex flex-row lg:flex-col items-center justify-center gap-2 group"
           >
-            Generate Timetable ⚡
+            <span className="text-3xl group-hover:animate-bounce">⚡</span>
+            <span className="leading-tight">GLOBAL GENERATE</span>
           </button>
+          <p className="text-[9px] text-gray-400 font-bold uppercase text-center mt-3 tracking-widest leading-relaxed hidden lg:block">
+            Generates all depts <br /> without conflicts
+          </p>
+        </div>
+      </aside>
+
+      <div className="flex-1 space-y-6 md:space-y-8 order-2">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end border-b pb-6 gap-4">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tighter">📅 Global Data Entry</h1>
+            <p className="text-gray-500 font-medium tracking-tight">
+              Curriculum for <span className="text-blue-600 font-black">{activeDept}</span> department.
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1">
-          {renderYear("First Year (Sem 1 & 2)", "year1")}
-          {renderYear("Second Year (Sem 3 & 4)", "year2")}
-          {renderYear("Third Year (Sem 5 & 6)", "year3")}
-          {renderYear("Fourth Year (Sem 7 & 8)", "year4")}
+        <div className="space-y-6 md:space-y-8">
+          {renderYear("First Year", "year1")}
+          {renderYear("Second Year", "year2")}
+          {renderYear("Third Year", "year3")}
+          {renderYear("Fourth Year", "year4")}
         </div>
       </div>
 
       {/* Real-time Workload Monitor Sidebar */}
-      <aside className="w-full lg:w-80 lg:sticky lg:top-8 h-fit">
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-blue-50 space-y-6">
+      <aside className="w-full xl:w-80 xl:sticky xl:top-8 h-fit order-3">
+        <div className="bg-white p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] shadow-xl border border-blue-50 space-y-6">
           <h3 className="text-xl font-black text-gray-800 flex items-center gap-2">
             <span className="text-blue-600">📊</span>
-            Live Workload
+            Global Workload
           </h3>
-          <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+          <div className="space-y-4 max-h-[40vh] xl:max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
             {staff.map(s => {
               const hours = staffWorkload[s.name] || 0;
               const percent = (hours / s.maxHours) * 100;
@@ -237,13 +317,14 @@ export default function SubjectsForm({ onSave, staff = [], departments = [] }) {
               )
             })}
           </div>
-          <div className="pt-4 border-t border-gray-100">
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest text-center">
-              Automatic synchronization enabled
-            </p>
-          </div>
         </div>
       </aside>
+
+      <datalist id="subjects-list">
+        {filteredSubjects.map((s) => (
+          <option key={s.id} value={s.name}>{s.code} - {s.dept}</option>
+        ))}
+      </datalist>
     </div>
   );
 }

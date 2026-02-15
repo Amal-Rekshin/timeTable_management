@@ -2,175 +2,98 @@
 
 import { periods, weekDays } from "../utils/periods";
 import PeriodRow from "./PeriodRow";
-import { autoGenerateTimetable } from "../utils/autoGenerator";
 import { useEffect, useState } from "react";
-import { saveToStorage, loadFromStorage } from "../utils/storage";
 import EditModal from "./EditModal";
 import SectionTabs from "./SectionTabs";
 
-export default function Timetable({ subjects, activeYear, activeSection, setActiveSection }) {
-  const [fullTable, setFullTable] = useState({});
+export default function Timetable({
+  grid = {},
+  activeDept,
+  activeYear,
+  activeSection,
+  setActiveSection
+}) {
+
   const [currentTable, setCurrentTable] = useState({});
   const [editingCell, setEditingCell] = useState(null);
 
-  // LOAD FULL TIMETABLE OR GENERATE NEW ONE
   useEffect(() => {
-    const stored = loadFromStorage();
-
-    if (stored) {
-      setFullTable(stored);
-      setCurrentTable(stored[activeYear]?.[activeSection] || {});
-    } else {
-      generateAllYears();
-    }
-  }, []);
-
-  // When switching year/section — update displayed table
-  useEffect(() => {
-    if (fullTable[activeYear]?.[activeSection]) {
-      setCurrentTable(fullTable[activeYear][activeSection]);
+    if (grid?.[activeYear]?.[activeSection]) {
+      setCurrentTable(grid[activeYear][activeSection]);
     } else {
       setCurrentTable({});
     }
-  }, [activeYear, activeSection, fullTable]);
-
-  // LOAD FULL TIMETABLE OR GENERATE NEW ONE
-  useEffect(() => {
-    const stored = loadFromStorage();
-
-    if (stored) {
-      setFullTable(stored);
-      setCurrentTable(stored[activeYear]?.[activeSection] || {});
-    } else {
-      generateAllYears();
-    }
-  }, []);
+  }, [activeYear, activeSection, grid]);
 
 
-
-  // FULL GENERATION: ALL YEARS + BOTH SECTIONS
-  const generateAllYears = () => {
-    const generated = autoGenerateTimetable(
-      subjects,
-      [1, 2, 3, 4] // all years included
-    );
-
-    saveToStorage(generated);
-    setFullTable(generated);
-    setCurrentTable(generated[activeYear]?.[activeSection] || {});
-  };
-
-  // REGENERATE ONLY CURRENT YEAR & SECTION
-  const regenerateCurrent = () => {
-    const all = autoGenerateTimetable(subjects, [1, 2, 3, 4]);
-
-    saveToStorage(all);
-    setFullTable(all);
-    setCurrentTable(all[activeYear]?.[activeSection] || {});
-  };
-
-  // RESET FUNCTION - Clear storage and regenerate
-  const resetTimetable = () => {
-    if (window.confirm("Are you sure you want to reset the timetable? All changes will be lost.")) {
-      saveToStorage(null);
-      setFullTable({});
-      setCurrentTable({});
-      // Force regeneration
-      generateAllYears();
-    }
-  };
-
-  // EDIT CELL: Updates fullTable not just current table
-  // const updateSubject = (day, periodId, newSubj, newTeach) => {
-  //   const updated = { ...fullTable };
-
-  //   if (updated[activeYear]?.[activeSection]?.[day]?.[periodId]) {
-  //     updated[activeYear][activeSection][day][periodId].subject = newSubj;
-  //     updated[activeYear][activeSection][day][periodId].teacher = newTeach;
-
-  //     saveToStorage(updated);
-  //     setFullTable(updated);
-  //     setCurrentTable(updated[activeYear]?.[activeSection] || {});
+  // When switching year/section or grid update — update displayed table
+  // useEffect(() => {
+  //   if (grid[activeYear]?.[activeSection]) {
+  //     setCurrentTable(grid[activeYear][activeSection]);
+  //   } else {
+  //     setCurrentTable({});
   //   }
-  // };
+  // }, [activeYear, activeSection, grid]);
+
+
+
 
   const updateSubject = (day, periodId, newSubj, newTeach) => {
-    const updated = { ...fullTable };
+    // In a global engine, editing locally is tricky if it affects other years/depts.
+    // For now, we'll allow local visual update, but typically you'd want to update the master grid in App.jsx.
+    const updated = { ...currentTable };
 
-    const cell =
-      updated?.[activeYear]?.[activeSection]?.[day]?.[periodId] || null;
-
-    if (cell) {
-      cell.subject = newSubj;
-      cell.teacher = newTeach;
-
-      saveToStorage(updated);
-      setFullTable(updated);
-      setCurrentTable(updated[activeYear]?.[activeSection] || {});
-    } else {
-      console.warn("❌ Cell not found for editing:", { day, periodId });
+    if (updated[day]?.[periodId]) {
+      updated[day][periodId].subject = newSubj;
+      updated[day][periodId].teacher = newTeach;
+      setCurrentTable(updated);
     }
   };
 
-
   return (
-    <div className="bg-white p-6 rounded-lg shadow">
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">
-          Timetable — Year {activeYear}, Section {activeSection}
+    <div className="bg-white p-4 md:p-6 rounded-2xl md:rounded-3xl shadow-sm border border-gray-100">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+        <h2 className="text-xl md:text-2xl font-bold text-gray-800 tracking-tight">
+          Timetable — <span className="text-blue-600">{activeDept}</span> <span className="text-gray-300 mx-1">|</span> Year {activeYear} <span className="text-gray-300 mx-1">|</span> Section {activeSection}
         </h2>
-
-        <div className="flex gap-2">
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-            onClick={regenerateCurrent}
-          >
-            Re-Generate (This Section)
-          </button>
-
-          <button
-            className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
-            onClick={resetTimetable}
-          >
-            Reset All
-          </button>
-        </div>
       </div>
 
-      {/* Section Tabs */}
       <SectionTabs
         activeSection={activeSection}
         setActiveSection={setActiveSection}
       />
 
       {/* Timetable */}
-      <table className="w-full border shadow rounded-lg overflow-hidden">
-        <thead className="bg-gray-200">
-          <tr>
-            <th className="border p-2">Day</th>
-            {periods?.map((p) => (
-              <th key={p.id} className="border p-2">
-                {p.name}
-                <br />
-                <span className="text-xs text-gray-500">
-                  {p.start} - {p.end}
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
+      <div className="bg-white rounded-xl md:rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse min-w-[800px] md:min-w-0">
+            <thead className="bg-gray-50 border-b">
+              <tr className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                <th className="p-4 border-r border-gray-100">Day</th>
+                {periods?.map((p) => (
+                  <th key={p.id} className="p-4 text-center border-r border-gray-100 last:border-r-0">
+                    <div className="font-black text-gray-600 mb-1">{p.name}</div>
+                    <div className="text-[9px] text-gray-400 font-mono">
+                      {p.start} - {p.end}
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
 
-        <tbody>
-          {weekDays?.map((day) => (
-            <PeriodRow
-              key={day}
-              day={day}
-              data={currentTable[day] || {}}
-              onEdit={(periodId) => setEditingCell({ day, periodId })}
-            />
-          ))}
-        </tbody>
-      </table>
+            <tbody className="divide-y divide-gray-100">
+              {weekDays?.map((day) => (
+                <PeriodRow
+                  key={day}
+                  day={day}
+                  data={currentTable[day] || {}}
+                  onEdit={(periodId) => setEditingCell({ day, periodId })}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {editingCell && (
         <EditModal
@@ -182,12 +105,12 @@ export default function Timetable({ subjects, activeYear, activeSection, setActi
       )}
 
       {/* Teacher Class Counts */}
-      <div className="mt-12 bg-gray-50 p-8 rounded-3xl border border-gray-100">
+      <div className="mt-8 md:mt-12 bg-gray-50 p-4 md:p-8 rounded-2xl md:rounded-3xl border border-gray-100">
         <div className="flex items-center gap-3 mb-6">
           <span className="w-2 h-8 bg-green-500 rounded-full"></span>
           <div>
-            <h3 className="text-2xl font-black text-gray-800 tracking-tight">📊 Section Workload Analysis</h3>
-            <p className="text-gray-500 text-sm">Distribution of teaching hours across faculty for Year {activeYear} Sect {activeSection}.</p>
+            <h3 className="text-xl md:text-2xl font-black text-gray-800 tracking-tight">📊 Section Workload Analysis</h3>
+            <p className="text-gray-500 text-xs md:text-sm">Distribution of teaching hours across faculty for Year {activeYear} Sect {activeSection}.</p>
           </div>
         </div>
 
@@ -213,13 +136,9 @@ export default function Timetable({ subjects, activeYear, activeSection, setActi
                         };
                       }
                       acc[period.teacher].count += 1;
-                      if (acc[period.teacher].code === "-" && period.teacherCode) {
-                        acc[period.teacher].code = period.teacherCode;
-                      }
                     }
                   });
                   return acc;
-                  // Sort by highest workload
                 }, {})
               ).sort((a, b) => b[1].count - a[1].count).map(([teacher, { code, count }]) => (
                 <tr key={teacher} className="hover:bg-blue-50/30 transition-colors group">
