@@ -93,10 +93,15 @@ export const archiveTimetable = async (archiveData) => {
             archivedAt: new Date().toISOString()
         };
 
-        const customId = `${archiveData.dept}_SESSION_${version}`;
-        await setDoc(doc(db, "archived_timetables", customId), finalData);
+        console.log("Final Data: ", finalData);
 
-        return { id: customId, ...finalData };
+        const customId = `${archiveData.dept}_SESSION_${version}`;
+        console.log("Custom ID: ", customId);
+        console.log("final", finalData)
+        await setDoc(doc(db, "archived_timetables", customId), finalData);
+        console.log("Value: ", val);
+
+        return { id: customId, ...finalData };  
     } catch (error) {
         console.error("Error archiving timetable session: ", error);
         return null;
@@ -106,3 +111,5 @@ export const archiveTimetable = async (archiveData) => {
 /**
  * Sync entire state to a collection (overwrite)
  */
+
+

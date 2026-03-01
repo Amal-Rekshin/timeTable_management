@@ -1,21 +1,22 @@
 import * as XLSX from 'xlsx';
+import { periods, weekDays } from './periods';
 
 /**
  * Export timetable data to Excel
  */
 export const exportToExcel = (data, fileName = 'timetable_archive') => {
-    // data is expected to be: { Monday: { p1: {...}, p2: {...} }, Tuesday: ... }
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-    const periodIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
-
     // Header Row
-    const rows = [['Period', ...days]];
+    const rows = [['Period/Time', ...weekDays]];
 
-    periodIds.forEach((pId, index) => {
-        const row = [`Period ${index + 1}`];
-        days.forEach(day => {
-            const slot = data[day]?.[pId];
-            row.push(slot ? `${slot.subject} (${slot.teacher})` : '-');
+    periods.forEach((p) => {
+        const row = [`${p.name} (${p.start}-${p.end})`];
+        weekDays.forEach(day => {
+            const slot = data[day]?.[p.id];
+            if (p.type === "break" || (slot && slot.type === "break")) {
+                row.push(`[${p.name}]`);
+            } else {
+                row.push(slot ? `${slot.subject} (${slot.teacher})` : '-');
+            }
         });
         rows.push(row);
     });
@@ -31,18 +32,18 @@ export const exportToExcel = (data, fileName = 'timetable_archive') => {
  * Export timetable data to CSV
  */
 export const exportToCSV = (data, fileName = 'timetable_archive') => {
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-    const periodIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+    const rows = [['Period/Time', ...weekDays].join(',')];
 
-    const rows = [['Period', ...days].join(',')];
-
-    periodIds.forEach((pId, index) => {
-        const row = [`Period ${index + 1}`];
-        days.forEach(day => {
-            const slot = data[day]?.[pId];
-            // Escape commas in subject/teacher names
-            const content = slot ? `"${slot.subject} (${slot.teacher})"` : '-';
-            row.push(content);
+    periods.forEach((p) => {
+        const row = [`"${p.name} (${p.start}-${p.end})"`];
+        weekDays.forEach(day => {
+            const slot = data[day]?.[p.id];
+            if (p.type === "break" || (slot && slot.type === "break")) {
+                row.push(`"[${p.name}]"`);
+            } else {
+                const content = slot ? `"${slot.subject} (${slot.teacher})"` : '-';
+                row.push(content);
+            }
         });
         rows.push(row.join(','));
     });

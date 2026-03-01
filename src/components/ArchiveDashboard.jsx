@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { fetchData, deleteData } from '../utils/firebaseUtils';
+import { periods, weekDays } from '../utils/periods';
 import { exportToExcel, exportToCSV } from '../utils/exportUtils';
 import { exportTimetablePDF } from '../pdf/exportPDF';
 import { useSnackbar } from 'notistack';
@@ -283,21 +284,33 @@ const ArchiveDashboard = ({ departments }) => {
                                             <thead>
                                                 <tr className="bg-gray-50/50">
                                                     <th className="p-6 text-left font-black text-indigo-400 uppercase tracking-widest text-[9px] md:text-[10px] bg-gray-50/80 border-b border-r border-gray-50">Day</th>
-                                                    {[1, 2, 3, 4, 5, 6, 7, 8].map(p => (
-                                                        <th key={p} className="p-6 text-center font-black text-gray-400 uppercase tracking-widest text-[9px] md:text-[10px] border-b border-gray-50 bg-gray-50/30">
-                                                            P{p}
+                                                    {periods.map(p => (
+                                                        <th key={p.id} className="p-4 text-center border-b border-gray-50 bg-gray-50/30">
+                                                            <div className="font-black text-gray-400 uppercase tracking-widest text-[9px] md:text-[10px]">{p.name}</div>
+                                                            <div className="text-[7px] text-gray-300 font-mono mt-0.5">{p.start} - {p.end}</div>
                                                         </th>
                                                     ))}
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map(day => (
+                                                {weekDays.map(day => (
                                                     <tr key={day} className="hover:bg-slate-50/50 transition-colors">
                                                         <td className="p-6 font-black text-gray-800 border-r border-gray-50 bg-gray-50/20 text-xs md:text-sm">{day}</td>
-                                                        {[1, 2, 3, 4, 5, 6, 7, 8].map(p => {
-                                                            const slot = selectedArchive.grid[previewYear][previewSection][day]?.[`p${p}`];
+                                                        {periods.map(p => {
+                                                            const slot = selectedArchive.grid[previewYear][previewSection][day]?.[p.id];
+
+                                                            if (p.type === "break" || (slot && slot.type === "break")) {
+                                                                return (
+                                                                    <td key={p.id} className="p-4 bg-amber-50/30 border-b border-gray-50">
+                                                                        <div className="text-[8px] md:text-[9px] font-black text-amber-400/60 uppercase tracking-widest text-center rotate-[-90deg] md:rotate-0 whitespace-nowrap">
+                                                                            {p.name}
+                                                                        </div>
+                                                                    </td>
+                                                                );
+                                                            }
+
                                                             return (
-                                                                <td key={p} className="p-4 md:p-6 text-center border-b border-gray-50">
+                                                                <td key={p.id} className="p-4 md:p-6 text-center border-b border-gray-50">
                                                                     {slot ? (
                                                                         <div className="space-y-1 group">
                                                                             <p className="font-bold text-indigo-900 group-hover:scale-110 transition-transform cursor-default text-xs md:text-sm">{slot.subject}</p>

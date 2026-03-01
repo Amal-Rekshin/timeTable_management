@@ -12,7 +12,6 @@ import StaffMapping from "./components/StaffMapping";
 import SubjectManager from "./components/SubjectManager";
 import ArchiveDashboard from "./components/ArchiveDashboard";
 import Sidebar from "./components/Sidebar";
-import { SnackbarProvider } from "notistack";
 import { exportTimetablePDF } from "./pdf/exportPDF";
 import { fetchData, addData, updateData, deleteData, archiveTimetable } from "./utils/firebaseUtils";
 import { useSnackbar } from "notistack";
@@ -123,8 +122,10 @@ export default function App() {
   }, []);
 
   const handleArchive = async () => {
-    if (!timetableGrid || !selectedDept) return;
-
+    if (!timetableGrid || !selectedDept) {
+      enqueueSnackbar("No timetable data to archive!", { variant: "warning" });
+      return;
+    }
     // Get the whole grid for the selected department (all years and sections)
     const deptGrid = timetableGrid[selectedDept];
 
@@ -134,13 +135,13 @@ export default function App() {
       staffDetails: staff.filter(s => s.dept === selectedDept),
       createdAt: new Date().toISOString()
     };
-
     const saved = await archiveTimetable(archiveData);
-    if (saved) {
+    if (!saved) {
       enqueueSnackbar(`Full ${selectedDept} Timetable ${saved.version} archived!`, { variant: "success" });
     } else {
       enqueueSnackbar("Failed to archive timetable.", { variant: "error" });
     }
+
   };
 
   const navItems = [
@@ -166,158 +167,164 @@ export default function App() {
     );
   }
 
+
+
+  // console.log(timetableGrid)
+  // console.log(selectedDept)
+  // console.log("ARCHIVE DATA:", archiveData);
+
+
   return (
-    <SnackbarProvider maxSnack={3} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        <Header
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Header
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onToggleMenu={() => setIsSidebarOpen(!isSidebarOpen)}
+      />
+
+      <div className="flex flex-1 overflow-hidden relative">
+        <Sidebar
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
-          onToggleMenu={() => setIsSidebarOpen(!isSidebarOpen)}
+          navItems={navItems}
         />
 
-        <div className="flex flex-1 overflow-hidden relative">
-          <Sidebar
-            isOpen={isSidebarOpen}
-            onClose={() => setIsSidebarOpen(false)}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            navItems={navItems}
-          />
+        {/* Main Content Area */}
+        <main className="flex-1 overflow-y-auto p-4 md:p-8">
+          <div className="max-w-7xl mx-auto h-full">
+            {activeTab === "overview" && <ProjectOverview />}
+            {activeTab === "dashboard" && (
+              <Dashboard
+                subjects={subjects}
+                departments={departments}
+                staff={staff}
+                rooms={rooms}
+              />
+            )}
 
-          {/* Main Content Area */}
-          <main className="flex-1 overflow-y-auto p-4 md:p-8">
-            <div className="max-w-7xl mx-auto h-full">
-              {activeTab === "overview" && <ProjectOverview />}
-              {activeTab === "dashboard" && (
-                <Dashboard
-                  subjects={subjects}
-                  departments={departments}
-                  staff={staff}
-                  rooms={rooms}
-                />
-              )}
+            {activeTab === "depts" && (
+              <DepartmentManager
+                departments={departments}
+                setDepartments={setDepartments}
+              />
+            )}
 
-              {activeTab === "depts" && (
-                <DepartmentManager
-                  departments={departments}
-                  setDepartments={setDepartments}
-                />
-              )}
+            {activeTab === "staff" && (
+              <StaffManager
+                staff={staff}
+                setStaff={setStaff}
+                departments={departments}
+              />
+            )}
 
-              {activeTab === "staff" && (
-                <StaffManager
-                  staff={staff}
-                  setStaff={setStaff}
-                  departments={departments}
-                />
-              )}
+            {activeTab === "mapping" && (
+              <StaffMapping
+                staff={staff}
+                subjects={subjects}
+                setStaff={setStaff}
+              />
+            )}
 
-              {activeTab === "mapping" && (
-                <StaffMapping
-                  staff={staff}
-                  subjects={subjects}
-                  setStaff={setStaff}
-                />
-              )}
+            {activeTab === "rooms" && (
+              <ResourceManager
+                rooms={rooms}
+                setRooms={(newRooms) => {
+                  setRooms(newRooms);
+                }}
+              />
+            )}
 
-              {activeTab === "rooms" && (
-                <ResourceManager
-                  rooms={rooms}
-                  setRooms={(newRooms) => {
-                    setRooms(newRooms);
+            {activeTab === "subjects" && (
+              <SubjectManager
+                subjectsList={subjectsList}
+                setSubjectsList={setSubjectsList}
+                departments={departments}
+              />
+            )}
+
+            {activeTab === "archive" && (
+              <ArchiveDashboard
+                departments={departments}
+              />
+            )}
+
+            {activeTab === "manage" && (
+              !timetableGrid ? (
+                <SubjectsForm
+                  onSave={async (newCurriculum) => {
+                    setSubjects(newCurriculum);
+                    // 1. Generate Global Grid
+                    const grid = autoGenerateTimetable(newCurriculum);
+                    setTimetableGrid(grid);
+                    // 2. Save curriculum and grid to Firestore
+                    await Promise.all([
+                      addData("timetable", { id: "main", data: newCurriculum }),
+                      addData("timetable", { id: "grid", data: grid })
+                    ]);
                   }}
-                />
-              )}
-
-              {activeTab === "subjects" && (
-                <SubjectManager
+                  staff={staff}
                   subjectsList={subjectsList}
-                  setSubjectsList={setSubjectsList}
                   departments={departments}
+                  initialData={subjects}
                 />
-              )}
-
-              {activeTab === "archive" && (
-                <ArchiveDashboard
-                  departments={departments}
-                />
-              )}
-
-              {activeTab === "manage" && (
-                !timetableGrid ? (
-                  <SubjectsForm
-                    onSave={async (newCurriculum) => {
-                      setSubjects(newCurriculum);
-                      // 1. Generate Global Grid
-                      const grid = autoGenerateTimetable(newCurriculum);
-                      setTimetableGrid(grid);
-                      // 2. Save curriculum and grid to Firestore
-                      await Promise.all([
-                        addData("timetable", { id: "main", data: newCurriculum }),
-                        addData("timetable", { id: "grid", data: grid })
-                      ]);
-                    }}
-                    staff={staff}
-                    subjectsList={subjectsList}
-                    departments={departments}
-                  />
-                ) : (
-                  <div className="space-y-6">
-                    <div className="bg-white p-4 rounded-2xl shadow-sm border flex flex-col md:flex-row justify-between items-center gap-4">
-                      <div className="flex items-center gap-4">
-                        <select
-                          value={selectedDept}
-                          onChange={(e) => setSelectedDept(e.target.value)}
-                          className="bg-gray-50 border-0 p-3 rounded-xl font-bold text-gray-700 shadow-inner"
-                        >
-                          {departments.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
-                        </select>
-                        <YearTabs activeYear={activeYear} setActiveYear={setActiveYear} />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          onClick={handleArchive}
-                          className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-blue-200"
-                        >
-                          ✅ Finalize & Archive
-                        </button>
-                        <button
-                          onClick={() => exportTimetablePDF("timetable-area")}
-                          className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-purple-200"
-                        >
-                          📥 Export PDF
-                        </button>
-                      </div>
-                    </div>
-
-                    <div id="timetable-area">
-                      <Timetable
-                        grid={timetableGrid[selectedDept] || {}}
-                        activeDept={selectedDept}
-                        activeYear={activeYear}
-                        activeSection={activeSection}
-                        setActiveSection={setActiveSection}
-                      />
-                    </div>
-
-                    <div className="flex justify-center">
-                      <button
-                        onClick={async () => {
-                          setTimetableGrid(null);
-                          await deleteData("timetable", "grid");
-                        }}
-                        className="text-gray-400 hover:text-red-500 text-sm font-medium transition-colors"
+              ) : (
+                <div className="space-y-6">
+                  <div className="bg-white p-4 rounded-2xl shadow-sm border flex flex-col md:flex-row justify-between items-center gap-4">
+                    <div className="flex items-center gap-4">
+                      <select
+                        value={selectedDept}
+                        onChange={(e) => setSelectedDept(e.target.value)}
+                        className="bg-gray-50 border-0 p-3 rounded-xl font-bold text-gray-700 shadow-inner"
                       >
-                        ← Reset Data and Re-generate
+                        {departments.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+                      </select>
+                      <YearTabs activeYear={activeYear} setActiveYear={setActiveYear} />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => handleArchive()}
+                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-blue-200"
+                      >
+                        ✅ Finalize & Archive
+                      </button>
+                      <button
+                        onClick={() => exportTimetablePDF("timetable-area")}
+                        className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-purple-200"
+                      >
+                        📥 Export PDF
                       </button>
                     </div>
                   </div>
-                )
-              )}
-            </div>
-          </main>
-        </div>
+
+                  <div id="timetable-area">
+                    <Timetable
+                      grid={timetableGrid[selectedDept] || {}}
+                      activeDept={selectedDept}
+                      activeYear={activeYear}
+                      activeSection={activeSection}
+                      setActiveSection={setActiveSection}
+                    />
+                  </div>
+
+                  <div className="flex justify-center">
+                    <button
+                      onClick={async () => {
+                        setTimetableGrid(null);
+                        await deleteData("timetable", "grid");
+                      }}
+                      className="text-gray-400 hover:text-red-500 text-sm font-medium transition-colors"
+                    >
+                      ← Reset Data and Re-generate
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        </main>
       </div>
-    </SnackbarProvider>
+    </div>
   );
 }

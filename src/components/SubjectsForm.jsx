@@ -3,10 +3,10 @@
 import { useState, useMemo, useEffect } from "react";
 import { useSnackbar } from "notistack";
 
-export default function SubjectsForm({ onSave, staff = [], departments = [], subjectsList = [] }) {
+export default function SubjectsForm({ onSave, staff = [], departments = [], subjectsList = [], initialData = {} }) {
   const { enqueueSnackbar } = useSnackbar();
   // Structure: { [deptName]: { year1: [], year2: [], year3: [], year4: [] } }
-  const [allSubjects, setAllSubjects] = useState({});
+  const [allSubjects, setAllSubjects] = useState(initialData || {});
   const [activeDept, setActiveDept] = useState(departments[0]?.name || "CSE");
 
   // Filter subjectsList for the current department if department is set on subjects
@@ -14,7 +14,7 @@ export default function SubjectsForm({ onSave, staff = [], departments = [], sub
     return subjectsList.filter(s => !s.dept || s.dept === activeDept);
   }, [subjectsList, activeDept]);
 
-  // Initialize empty structure for all departments if not present
+  // Initialize empty structure for all departments if not present, but KEEP existing data
   useEffect(() => {
     const updated = { ...allSubjects };
     let changed = false;
@@ -29,12 +29,29 @@ export default function SubjectsForm({ onSave, staff = [], departments = [], sub
         changed = true;
       }
     });
-    if (changed) setAllSubjects(updated);
-  }, [departments]);
 
-  const currentDeptSubjects = allSubjects[activeDept] || {
-    year1: [], year2: [], year3: [], year4: []
-  };
+    // Also sync if initialData changed externally (e.g. after Firebase load)
+    if (initialData && Object.keys(initialData).length > 0) {
+      Object.keys(initialData).forEach(dept => {
+        if (!updated[dept]) {
+          updated[dept] = initialData[dept];
+          changed = true;
+        }
+      });
+    }
+
+    if (changed) setAllSubjects(updated);
+  }, [departments, initialData]);
+
+  const currentDeptSubjects = useMemo(() => {
+    const deptData = allSubjects[activeDept] || {};
+    return {
+      year1: deptData.year1 || [],
+      year2: deptData.year2 || [],
+      year3: deptData.year3 || [],
+      year4: deptData.year4 || [],
+    };
+  }, [allSubjects, activeDept]);
 
   // Calculate global-style workload per staff (across ALL departments)
   const staffWorkload = useMemo(() => {
@@ -52,13 +69,13 @@ export default function SubjectsForm({ onSave, staff = [], departments = [], sub
   const addRow = (year) => {
     const updatedDept = {
       ...currentDeptSubjects,
-      [year]: [...currentDeptSubjects[year], { subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
+      [year]: [...(currentDeptSubjects[year] || []), { subject: "", code: "", type: "Theory", hours: 4, teacher: "", teacherCode: "", dept: "" }],
     };
     setAllSubjects({ ...allSubjects, [activeDept]: updatedDept });
   };
 
   const updateRow = (year, index, field, value) => {
-    const updatedRows = [...currentDeptSubjects[year]];
+    const updatedRows = [...(currentDeptSubjects[year] || [])];
 
     // Auto-fill logic for subjects
     if (field === "subject") {
@@ -89,7 +106,7 @@ export default function SubjectsForm({ onSave, staff = [], departments = [], sub
   };
 
   const removeRow = (year, index) => {
-    const updatedRows = currentDeptSubjects[year].filter((_, i) => i !== index);
+    const updatedRows = (currentDeptSubjects[year] || []).filter((_, i) => i !== index);
     const updatedDept = { ...currentDeptSubjects, [year]: updatedRows };
     setAllSubjects({ ...allSubjects, [activeDept]: updatedDept });
   };
